@@ -75,3 +75,15 @@ assets/source/**
 !assets/source/.gitkeep
 /photo_mode.mp4
 /video_mode.mp4
+
+# Generated Graphify index, report, visualization, and cache
+/graphify-out/
+
+# Unsorted incoming photos (copied into data/raw/ for labeling) and labeling tool state
+data/new-raw/
+data/labels_staging.csv
+data/labels_staging.skipped.json
+data/labels_notion_import.csv
+
+# Local practice clips (frames are extracted into data/raw/frames/)
+data/clips/
