@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posture Labeler</title>
+<style>
+  :root {
+    --bg: #111315; --panel: #1a1d20; --line: #2a2e33; --text: #e7e9ea; --muted: #8b9298;
+    --accent: #4cc2ff; --good: #3fb871; --warning: #e8a53a; --critical: #e5484d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: 1fr 400px; height: 100vh; }
+  .stage { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 16px; }
+  .frame { position: relative; line-height: 0; }
+  .frame img { display: block; border-radius: 6px; }
+  .frame canvas { position: absolute; inset: 0; pointer-events: none; }
+  .stage .msg { position: absolute; top: 16px; left: 16px; right: 16px; padding: 10px 14px; border-radius: 6px;
+    background: rgba(229,72,77,.15); border: 1px solid rgba(229,72,77,.5); display: none; }
+  .stage .msg.show { display: block; }
+  .stage .flash { position: absolute; bottom: 20px; padding: 8px 16px; border-radius: 999px; background: var(--good);
+    color: #08130c; font-weight: 600; opacity: 0; transition: opacity .2s; }
+  .stage .flash.show { opacity: 1; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .file { font-weight: 600; word-break: break-all; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .progress { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--good); width: 0; transition: width .2s; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+  .tab.on { border-color: var(--accent); color: var(--text); background: rgba(76,194,255,.12); }
+  .tab .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--line); margin-right: 6px; }
+  .tab .dot.done { background: var(--good); }
+  .crit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; }
+  .crit.cur { border-color: var(--accent); background: rgba(76,194,255,.07); }
+  .crit .name { font-weight: 500; }
+  .crit .ref { grid-column: 1 / -1; font-size: 12px; color: var(--muted); display: none; }
+  .reveal .crit .ref { display: block; }
+  .sev { display: flex; gap: 4px; }
+  .sev button { width: 34px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; font: 600 12px/1 inherit; }
+  .sev button.good.on { background: var(--good); border-color: var(--good); color: #08130c; }
+  .sev button.warning.on { background: var(--warning); border-color: var(--warning); color: #1d1405; }
+  .sev button.critical.on { background: var(--critical); border-color: var(--critical); color: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); cursor: pointer; background: transparent; font: inherit; font-size: 12px; }
+  .chip.on { color: var(--text); border-color: var(--accent); }
+  label.lbl { font-size: 12px; color: var(--muted); width: 64px; }
+  input[type=text] { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  .keys { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  kbd { font: 11px ui-monospace, Menlo, monospace; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--text); white-space: nowrap; }
+  .grid { display: flex; flex-wrap: wrap; gap: 3px; }
+  .grid button { width: 14px; height: 14px; padding: 0; border-radius: 3px; border: 0; background: var(--line); cursor: pointer; }
+  .grid button.labeled { background: var(--good); }
+  .grid button.skipped { background: #555b61; }
+  .grid button.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--muted); }
+  .badge.warn { background: rgba(232,165,58,.18); color: var(--warning); }
+  .done-all { color: var(--good); font-weight: 600; display: none; }
+  @media (max-width: 860px) { .app { grid-template-columns: 1fr; height: auto; } .stage { height: 60vh; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage" id="stage">
+    <div class="frame" id="frame"><img id="img" alt=""><canvas id="cv"></canvas></div>
+    <div class="msg" id="msg"></div>
+    <div class="flash" id="flash">Saved</div>
+  </main>
+  <aside id="panel">
+    <div>
+      <div class="row" style="justify-content:space-between">
+        <div class="file" id="file">Loading…</div>
+        <span class="badge" id="status"></span>
+      </div>
+      <div class="sub" id="counts"></div>
+      <div class="progress" style="margin-top:8px"><div id="bar"></div></div>
+      <div class="done-all" id="doneAll" style="margin-top:8px">All images labeled or skipped.</div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div id="crits"></div>
+    <div class="row"><label class="lbl" for="notes">notes</label><input id="notes" type="text" maxlength="500" placeholder="press n"></div>
+    <div class="row"><label class="lbl" for="session">session</label><input id="session" type="text" maxlength="64" placeholder="press s (opaque code)"></div>
+    <div class="row"><span class="lbl">view</span><span class="row" id="views"></span></div>
+    <div class="row"><span class="lbl">lighting</span><span class="row" id="lights"></span></div>
+    <div class="grid" id="grid" title="Click to jump"></div>
+    <div class="keys">
+      <kbd>1 2 3</kbd><span>good / warning / critical (or <kbd>g</kbd> <kbd>w</kbd> <kbd>c</kbd>), then next criterion</span>
+      <kbd>a</kbd><span>fill the rest with good and save</span>
+      <kbd>↑ ↓</kbd><span>move between criteria · <kbd>⌫</kbd> clear</span>
+      <kbd>Enter</kbd><span>save (auto-saves after the 5th)</span>
+      <kbd>Tab</kbd><span>switch hand · <kbd>b</kbd> same labels for both hands</span>
+      <kbd>← →</kbd><span>prev / next image · <kbd>.</kbd> next unlabeled</span>
+      <kbd>h</kbd><span>no detection: cycle both / left / right</span>
+      <kbd>x</kbd><span>skip image (no posture visible at all)</span>
+      <kbd>n</kbd><span>notes · <kbd>s</kbd> session code (Enter or Esc to return)</span>
+      <kbd>v</kbd><span>cycle view · <kbd>l</kbd> cycle lighting</span>
+      <kbd>o</kbd><span>toggle landmark overlay</span>
+      <kbd>y</kbd><span>show YAML reference (hidden for blind labeling)</span>
+    </div>
+  </aside>
+</div>
+<script>
+"use strict";
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const LABELS = { wrist_height: "Wrist height", finger_curvature: "Finger curvature", thumb_position: "Thumb position", wrist_lateral: "Wrist lateral", hand_arch: "Hand arch" };
+const KEYSEV = { "1": "good", "g": "good", "2": "warning", "w": "warning", "3": "critical", "c": "critical" };
+const $ = (id) => document.getElementById(id);
+
+const S = {
+  meta: null, items: [], idx: 0, detail: null, unit: 0, both: false,
+  form: {}, cur: 0, reveal: false, overlay: true, yamlSeen: false,
+  sticky: { view: "", lighting: "", session: {} }, busy: false, noDetHand: "both",
+};
+
+async function api(path, body) {
+  const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function refreshItems() {
+  S.meta = await api("/api/items");
+  S.items = S.meta.items;
+}
+
+function item() { return S.items[S.idx]; }
+
+function units() {
+  const hands = (S.detail && S.detail.hands) || [];
+  if (hands.length === 0) return [{ hand: S.noDetHand, detected: "none" }];
+  if (S.both) return [{ hand: "both", detected: "all" }];
+  return hands.map((h, i) => ({ hand: h.side, detected: h.side, i }));
+}
+
+function stagedFor(hand) {
+  const rows = item().staged || [];
+  return rows.find((r) => r.hand === hand) || null;
+}
+
+function loadForm() {
+  const u = units()[S.unit] || units()[0];
+  const row = stagedFor(u.hand);
+  S.form = {};
+  for (const c of S.meta.criteria) S.form[c] = row ? row[c] : "";
+  const it = item();
+  $("notes").value = row ? row.notes : "";
+  const dir = it.filename.split("/").slice(0, -1).join("/");
+  const sess = row ? row.session_id : (it.default_session || S.sticky.session[dir] || "");
+  $("session").value = sess || "";
+  S.view = row ? row.view : S.sticky.view;
+  S.lighting = row ? row.lighting : S.sticky.lighting;
+  S.cur = Math.max(0, S.meta.criteria.findIndex((c) => !S.form[c]));
+  if (S.meta.criteria.every((c) => S.form[c])) S.cur = 0;
+  S.yamlSeen = S.reveal;
+}
+
+async function openItem(idx) {
+  if (idx < 0 || idx >= S.items.length) return;
+  S.idx = idx;
+  const it = item();
+  S.detail = null;
+  render();
+  const img = $("img");
+  img.src = "/api/image?f=" + encodeURIComponent(it.filename);
+  const detail = await api("/api/item?f=" + encodeURIComponent(it.filename) + (S.reveal ? "&reveal=1" : ""));
+  if (S.idx !== idx) return;
+  S.detail = detail;
+  const staged = it.staged || [];
+  S.both = staged.length > 0 ? staged.some((r) => r.hand === "both") : false;
+  S.noDetHand = staged.length > 0 ? staged[0].hand : "both";
+  S.unit = 0;
+  const us = units();
+  const firstOpen = us.findIndex((u) => !stagedFor(u.hand));
+  if (firstOpen > 0) S.unit = firstOpen;
+  loadForm();
+  render();
+  prefetch(idx + 1);
+}
+
+function prefetch(idx) {
+  const it = S.items[idx];
+  if (!it) return;
+  new Image().src = "/api/image?f=" + encodeURIComponent(it.filename);
+  fetch("/api/item?f=" + encodeURIComponent(it.filename)).catch(() => {});
+}
+
+function fitImage() {
+  const img = $("img"), cv = $("cv"), stage = $("stage");
+  if (!img.naturalWidth) return;
+  const w = stage.clientWidth - 32, h = stage.clientHeight - 32;
+  const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = Math.round(img.naturalWidth * scale), dh = Math.round(img.naturalHeight * scale);
+  img.style.width = dw + "px"; img.style.height = dh + "px";
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = dw * dpr; cv.height = dh * dpr; cv.style.width = dw + "px"; cv.style.height = dh + "px";
+  drawOverlay();
+}
+
+function drawOverlay() {
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!S.overlay || !S.detail) return;
+  const W = cv.width, H = cv.height, dpr = window.devicePixelRatio || 1;
+  const u = units()[S.unit];
+  S.detail.hands.forEach((hand, i) => {
+    const active = S.both || (u && u.i === i);
+    const col = active ? "#4cc2ff" : "rgba(200,200,200,.45)";
+    const p = hand.landmarks.map(([x, y]) => [x * W, y * H]);
+    ctx.lineWidth = (active ? 2.5 : 1.5) * dpr; ctx.strokeStyle = col; ctx.fillStyle = col;
+    for (const [a, b] of CONN) { ctx.beginPath(); ctx.moveTo(...p[a]); ctx.lineTo(...p[b]); ctx.stroke(); }
+    for (const [x, y] of p) { ctx.beginPath(); ctx.arc(x, y, (active ? 3 : 2) * dpr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.font = `600 ${14 * dpr}px system-ui`; ctx.lineWidth = 4 * dpr; ctx.strokeStyle = "rgba(0,0,0,.7)";
+    const tag = hand.side[0].toUpperCase();
+    ctx.strokeText(tag, p[0][0] + 6 * dpr, p[0][1] + 18 * dpr); ctx.fillText(tag, p[0][0] + 6 * dpr, p[0][1] + 18 * dpr);
+  });
+}
+
+function fmt(v) { return v == null ? "—" : (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(3)); }
+
+function render() {
+  const it = item();
+  if (!it) { $("file").textContent = "No images to label"; return; }
+  const done = S.items.filter((i) => i.status === "labeled").length;
+  const skipped = S.items.filter((i) => i.status === "skipped").length;
+  $("file").textContent = it.filename;
+  $("counts").textContent = `${S.idx + 1} / ${S.items.length} · ${done} labeled · ${skipped} skipped · ${S.items.length - done - skipped} to go`;
+  $("bar").style.width = ((done + skipped) / Math.max(1, S.items.length) * 100) + "%";
+  $("doneAll").style.display = done + skipped === S.items.length ? "block" : "none";
+  const st = $("status"); st.textContent = it.status; st.className = "badge" + (it.status === "skipped" ? " warn" : "");
+  document.body.classList.toggle("reveal", S.reveal);
+
+  const msg = $("msg");
+  const nHands = S.detail ? S.detail.hands.length : null;
+  if (S.detail && nHands === 0) {
+    msg.textContent = "MediaPipe found no hand" + (S.detail.error && S.detail.error !== "no hand detected" ? ` (${S.detail.error})` : "") +
+      ". Label it anyway if you can judge the posture: these blurry/far cases are the robustness test set. Press h to say which hand. Press x only if no posture is visible.";
+    msg.classList.add("show");
+  } else msg.classList.remove("show");
+
+  const tabs = $("tabs"); tabs.innerHTML = "";
+  if (S.detail) {
+    units().forEach((u, i) => {
+      const b = document.createElement("button");
+      b.className = "tab" + (i === S.unit ? " on" : "");
+      const conf = (!S.both && u.i != null) ? ` · ${(S.detail.hands[u.i].confidence * 100).toFixed(0)}%` : "";
+      const name = u.detected === "none" ? `No detection · ${u.hand === "both" ? "both/unclear" : u.hand + " hand"} (h)` : (u.hand === "both" ? "Both hands" : u.hand + " hand");
+      b.innerHTML = `<span class="dot${stagedFor(u.hand) ? " done" : ""}"></span>${name}${conf}`;
+      b.onclick = () => { S.unit = i; loadForm(); render(); };
+      tabs.appendChild(b);
+    });
+    if (nHands === 2) {
+      const b = document.createElement("button");
+      b.className = "tab" + (S.both ? " on" : "");
+      b.textContent = "b · same for both";
+      b.onclick = toggleBoth; tabs.appendChild(b);
+    }
+  }
+
+  const crits = $("crits"); crits.innerHTML = "";
+  const u = units()[S.unit];
+  const ref = (S.reveal && S.detail && !S.both && u && u.i != null) ? S.detail.hands[u.i] : (S.reveal && S.detail && S.detail.hands[0]) || null;
+  S.meta.criteria.forEach((c, ci) => {
+    const row = document.createElement("div");
+    row.className = "crit" + (ci === S.cur ? " cur" : "");
+    const sev = document.createElement("div"); sev.className = "sev";
+    S.meta.severities.forEach((s, si) => {
+      const b = document.createElement("button");
+      b.className = s + (S.form[c] === s ? " on" : "");
+      b.textContent = String(si + 1);
+      b.title = s;
+      b.onclick = () => { S.cur = ci; setSev(s); };
+      sev.appendChild(b);
+    });
+    const name = document.createElement("div"); name.className = "name"; name.textContent = LABELS[c] || c;
+    name.onclick = () => { S.cur = ci; render(); };
+    row.append(name, sev);
+    if (ref && ref.severities) {
+      const r = document.createElement("div"); r.className = "ref";
+      r.textContent = `YAML ${ref.severities[c] ?? "—"} · score ${fmt(ref.scores?.[c])} · metric ${fmt(ref.metric_by_criterion?.[c])}`;
+      row.appendChild(r);
+    }
+    crits.appendChild(row);
+  });
+
+  const mk = (el, opts, val, key) => {
+    el.innerHTML = "";
+    opts.forEach((o) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (val === o ? " on" : ""); b.textContent = o.replace("_", " ");
+      b.onclick = () => { S[key] = S[key] === o ? "" : o; render(); };
+      el.appendChild(b);
+    });
+  };
+  mk($("views"), S.meta.views, S.view, "view");
+  mk($("lights"), S.meta.lighting, S.lighting, "lighting");
+
+  const grid = $("grid");
+  if (grid.childElementCount !== S.items.length) {
+    grid.innerHTML = "";
+    S.items.forEach((_, i) => { const b = document.createElement("button"); b.onclick = () => openItem(i); grid.appendChild(b); });
+  }
+  S.items.forEach((x, i) => {
+    const b = grid.children[i];
+    b.className = (x.status === "todo" ? "" : x.status) + (i === S.idx ? " cur" : "");
+    b.title = x.filename;
+  });
+  drawOverlay();
+}
+
+function setSev(s) {
+  const c = S.meta.criteria[S.cur];
+  S.form[c] = s;
+  const next = S.meta.criteria.findIndex((k, i) => i > S.cur && !S.form[k]);
+  const anyOpen = S.meta.criteria.findIndex((k) => !S.form[k]);
+  S.cur = next >= 0 ? next : (anyOpen >= 0 ? anyOpen : S.cur);
+  render();
+  if (anyOpen < 0) save();
+}
+
+function flash(text, color) {
+  const f = $("flash"); f.textContent = text; f.style.background = color || "var(--good)";
+  f.classList.add("show"); clearTimeout(flash.t); flash.t = setTimeout(() => f.classList.remove("show"), 700);
+}
+
+async function save() {
+  if (S.busy) return;
+  if (!S.meta.criteria.every((c) => S.form[c])) { flash("Fill all five first", "var(--warning)"); return; }
+  const it = item(), u = units()[S.unit];
+  const body = {
+    filename: it.filename, hand: u.hand, ...S.form,
+    notes: $("notes").value, session_id: $("session").value, view: S.view || "", lighting: S.lighting || "",
+    source_kind: it.default_source_kind || "photo", yaml_seen: S.yamlSeen ? "yes" : "no",
+  };
+  S.busy = true;
+  try {
+    await api("/api/label", body);
+  } catch (e) { flash(e.message, "var(--critical)"); S.busy = false; return; }
+  S.sticky.view = body.view; S.sticky.lighting = body.lighting;
+  S.sticky.session[it.filename.split("/").slice(0, -1).join("/")] = body.session_id;
+  await refreshItems();
+  S.busy = false;
+  flash("Saved");
+  const us = units();
+  const nextUnit = us.findIndex((x, i) => i !== S.unit && !stagedFor(x.hand));
+  if (nextUnit >= 0) { S.unit = nextUnit; loadForm(); render(); return; }
+  nextTodo();
+}
+
+function nextTodo() {
+  const n = S.items.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (S.idx + k) % n;
+    if (S.items[i].status === "todo") return openItem(i);
+  }
+  render();
+}
+
+async function toggleSkip() {
+  const it = item();
+  const skipped = it.status !== "skipped";
+  if (skipped && it.status === "labeled" && !confirm("This image has staged labels. Skip it and remove them?")) return;
+  await api("/api/skip", { filename: it.filename, skipped });
+  await refreshItems();
+  flash(skipped ? "Skipped" : "Unskipped", "#555b61");
+  if (skipped) nextTodo(); else render();
+}
+
+function cycleNoDetHand() {
+  if (!S.detail || S.detail.hands.length !== 0) return;
+  const order = ["both", "left", "right"];
+  S.noDetHand = order[(order.indexOf(S.noDetHand) + 1) % order.length];
+  const keep = { ...S.form };
+  loadForm();
+  if (!stagedFor(S.noDetHand)) { S.form = keep; S.cur = Math.max(0, S.meta.criteria.findIndex((c) => !S.form[c])); }
+  render();
+}
+
+function toggleBoth() {
+  if (!S.detail || S.detail.hands.length !== 2) return;
+  S.both = !S.both; S.unit = 0; loadForm(); render();
+}
+
+async function toggleReveal() {
+  S.reveal = !S.reveal;
+  if (S.reveal) {
+    S.yamlSeen = true;
+    S.detail = await api("/api/item?f=" + encodeURIComponent(item().filename) + "&reveal=1");
+  }
+  render();
+}
+
+function cycle(key, opts) {
+  const i = opts.indexOf(S[key]);
+  S[key] = i + 1 >= opts.length ? "" : opts[i + 1];
+  render();
+}
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (t.tagName === "INPUT") {
+    if (e.key === "Enter" || e.key === "Escape") { t.blur(); e.preventDefault(); }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || !S.meta) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (KEYSEV[k]) { setSev(KEYSEV[k]); }
+  else if (k === "a") { for (const c of S.meta.criteria) if (!S.form[c]) S.form[c] = "good"; render(); save(); }
+  else if (k === "ArrowDown" || k === "j") { S.cur = Math.min(S.meta.criteria.length - 1, S.cur + 1); render(); }
+  else if (k === "ArrowUp" || k === "k") { S.cur = Math.max(0, S.cur - 1); render(); }
+  else if (k === "Backspace") {
+    const cs = S.meta.criteria;
+    if (!S.form[cs[S.cur]] && S.cur > 0) S.cur--;
+    S.form[cs[S.cur]] = "";
+    render();
+  }
+  else if (k === "Enter") { save(); }
+  else if (k === "Tab") { const n = units().length; S.unit = (S.unit + (e.shiftKey ? n - 1 : 1)) % n; loadForm(); render(); }
+  else if (k === "b") { toggleBoth(); }
+  else if (k === "h") { cycleNoDetHand(); }
+  else if (k === "ArrowRight") { openItem(Math.min(S.items.length - 1, S.idx + 1)); }
+  else if (k === "ArrowLeft") { openItem(Math.max(0, S.idx - 1)); }
+  else if (k === ".") { nextTodo(); }
+  else if (k === "x") { toggleSkip(); }
+  else if (k === "n") { $("notes").focus(); }
+  else if (k === "s") { $("session").focus(); $("session").select(); }
+  else if (k === "v") { cycle("view", S.meta.views); }
+  else if (k === "l") { cycle("lighting", S.meta.lighting); }
+  else if (k === "o") { S.overlay = !S.overlay; drawOverlay(); }
+  else if (k === "y") { toggleReveal(); }
+  else return;
+  e.preventDefault();
+});
+
+$("img").addEventListener("load", fitImage);
+window.addEventListener("resize", fitImage);
+
+(async () => {
+  try {
+    await refreshItems();
+    if (!S.items.length) { $("file").textContent = "No unlabeled images found"; return; }
+    const first = S.items.findIndex((i) => i.status === "todo");
+    await openItem(first >= 0 ? first : 0);
+  } catch (e) { $("file").textContent = "Error: " + e.message; }
+})();
+</script>
+</body>
+</html>
