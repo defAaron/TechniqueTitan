@@ -33,3 +33,8 @@ Run from the repo `.venv` (`pip install -e .`, Python 3.11).
 `data/processed/` is gitignored. `data/raw/` is gitignored. CI does not run this CLI.
 
 Label source and folder layout: [`data/README.md`](../../../../data/README.md).
+
+## Frames from practice clips
+
+`python -m technique_titan.batch.extract_frames --clip data/clips/c01.mp4 --clip-id c01 --session-id s01 --pianist-id p01`
+samples a candidate every 500 ms, keeps frames where MediaPipe finds a hand, and picks up to 15 by pose diversity (at least 3 s apart). Frames go to `data/raw/frames/<clip_id>/<ms>.jpg`; grouping metadata (`session_id`, `clip_id`, `frame_ms`, `source_kind=clip_frame`) goes to `data/eval/groups.csv`. Use opaque codes only. Clips, frames and photos stay gitignored.
