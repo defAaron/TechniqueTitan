@@ -132,6 +132,7 @@ export interface AnalyzeCoachPlan {
 }
 
 export interface AnalyzeResponse {
+  scoring_version?: string | null
   hands: HandResult[]
   overlay_png_base64: string | null
   message: string | null

@@ -114,6 +114,7 @@ class AnalyzeCoachPlanOut(BaseModel):
 
 
 class AnalyzeResponse(BaseModel):
+    scoring_version: Optional[str] = None
     hands: List[HandResultOut]
     overlay_png_base64: Optional[str] = None
     message: Optional[str] = None
