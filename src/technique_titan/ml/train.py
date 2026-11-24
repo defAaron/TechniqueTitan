@@ -152,6 +152,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--split", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=None, help="Model directory")
+    parser.add_argument(
+        "--split-version",
+        choices=("v1", "v2"),
+        default="v1",
+        help="v1: train on files listed under train (default). v2: train on every "
+        "labeled file outside the frozen grouped hold-out",
+    )
+    parser.add_argument("--groups", type=Path, default=None, help="Grouping metadata CSV (v2)")
     args = parser.parse_args(argv)
 
     if joblib is None:
@@ -162,7 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     labels_path = args.labels or (root / "data" / "labels.csv")
     summary_path = args.summary or (root / "data" / "processed" / "batch_summary.csv")
     synthetic_path = args.synthetic or (root / "data" / "synthetic" / "feature_rows.csv")
-    split_path = args.split or (root / "data" / "eval" / "holdout_split.json")
+    default_split = "holdout_split_v2.json" if args.split_version == "v2" else "holdout_split.json"
+    split_path = args.split or (root / "data" / "eval" / default_split)
+    groups_path = args.groups or (root / "data" / "eval" / "groups.csv")
     output_dir = args.output or (root / "config" / "models")
 
     if not labels_path.is_file():
@@ -180,8 +190,24 @@ def main(argv: list[str] | None = None) -> int:
 
     feature_rows = load_merged_feature_rows(summary, synthetic)
     labels = load_labels(labels_path)
-    split = load_or_create_split(labels_path, split_path)
-    train_files = set(split.get("train") or [])
+    if args.split_version == "v2":
+        from ..eval.groups import load_group_metadata
+        from ..eval.split import load_split_v2, resolve_sides
+
+        try:
+            split = load_split_v2(split_path)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        sides = resolve_sides(
+            split,
+            {lab["filename"] for lab in labels},
+            metadata=load_group_metadata(labels, groups_path),
+        )
+        train_files = {f for f, side in sides.items() if side == "train"}
+    else:
+        split = load_or_create_split(labels_path, split_path)
+        train_files = set(split.get("train") or [])
     try:
         manifest = train_models(feature_rows, labels, train_files, output_dir)
     except ValueError as exc:

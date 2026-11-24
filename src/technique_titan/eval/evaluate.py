@@ -9,7 +9,7 @@ from pathlib import Path
 from .constants import CRITERIA, SEVERITIES
 from .labels import load_csv_rows, load_labels, merge_predictions_and_labels, unmatched_counts
 from .metrics import accuracy, cohen_kappa, confusion_matrix
-from .split import load_or_create_split
+from .split import load_or_create_split, load_split_v2, resolve_sides
 
 
 def _valid_severity(value: object) -> bool:
@@ -312,6 +312,8 @@ def evaluate(
     *,
     summary_rows: list[dict] | None = None,
     scorer: str = "heuristic",
+    split_version: str = "v1",
+    metadata_path: Path | None = None,
 ) -> dict:
     """Full report dict. Always include train / holdout / all slices."""
     if summary_rows is None:
@@ -323,18 +325,32 @@ def evaluate(
     n_unmatched_predictions, n_unmatched_labels = unmatched_counts(
         summary_rows, labels, match_hand=True
     )
-    split = load_or_create_split(labels_path, split_path)
+    excluded: list[str] = []
+    if split_version == "v2":
+        from .groups import load_group_metadata
 
-    train_set = set(split.get("train") or [])
-    holdout_set = set(split.get("holdout") or [])
-    for row in matched:
-        filename = row["filename"]
-        if filename in holdout_set:
-            row["split"] = "holdout"
-        elif filename in train_set:
-            row["split"] = "train"
-        else:
-            row["split"] = None
+        split = load_split_v2(split_path)
+        metadata = load_group_metadata(labels, metadata_path)
+        sides = resolve_sides(split, {lab["filename"] for lab in labels}, metadata=metadata)
+        for row in matched:
+            row["split"] = sides.get(row["filename"])
+        excluded = sorted(f for f, side in sides.items() if side is None)
+        split = {**split, "train": sorted(f for f, side in sides.items() if side == "train")}
+    elif split_version == "v1":
+        split = load_or_create_split(labels_path, split_path)
+
+        train_set = set(split.get("train") or [])
+        holdout_set = set(split.get("holdout") or [])
+        for row in matched:
+            filename = row["filename"]
+            if filename in holdout_set:
+                row["split"] = "holdout"
+            elif filename in train_set:
+                row["split"] = "train"
+            else:
+                row["split"] = None
+    else:
+        raise ValueError("split_version must be v1 or v2")
 
     train_rows = [row for row in matched if row["split"] == "train"]
     holdout_rows = [row for row in matched if row["split"] == "holdout"]
@@ -370,6 +386,15 @@ def evaluate(
             "holdout": _macro(criteria, "holdout"),
         },
     }
+    if split_version == "v2":
+        report["split"].update(
+            {
+                "version": split.get("version"),
+                "group_key": split.get("group_key"),
+                "holdout_groups": split.get("holdout_groups", []),
+                "excluded_after_freeze": excluded,
+            }
+        )
     if output_dir is not None:
         _write_report(Path(output_dir), report)
     return report

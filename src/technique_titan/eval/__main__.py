@@ -72,12 +72,34 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Companion feature CSV (default: data/synthetic/feature_rows.csv)",
     )
+    parser.add_argument(
+        "--split-version",
+        choices=("v1", "v2"),
+        default="v1",
+        help="v1: frozen filename split (default). v2: grouped split; every labeled "
+        "non-hold-out file is train (data/eval/holdout_split_v2.json)",
+    )
+    parser.add_argument(
+        "--groups",
+        type=Path,
+        default=None,
+        help="Grouping metadata CSV for v2 (default: data/eval/groups.csv if present)",
+    )
     args = parser.parse_args(argv)
 
     root = find_repo_root()
     summary_path = args.summary or (root / "data" / "processed" / "batch_summary.csv")
     labels_path = args.labels or (root / "data" / "labels.csv")
-    split_path = args.split or (root / "data" / "eval" / "holdout_split.json")
+    default_split = "holdout_split_v2.json" if args.split_version == "v2" else "holdout_split.json"
+    split_path = args.split or (root / "data" / "eval" / default_split)
+    groups_path = args.groups or (root / "data" / "eval" / "groups.csv")
+    split_kwargs: dict = {}
+    if args.split_version == "v2":
+        split_kwargs = {"split_version": "v2", "metadata_path": groups_path}
+        if not split_path.is_file():
+            print(f"error: v2 split not found: {split_path}", file=sys.stderr)
+            print("Create it once with: python -m technique_titan.eval.split_v2 --create", file=sys.stderr)
+            return 1
     output_dir = args.output or (root / "data" / "eval" / "reports")
     synthetic_path = args.synthetic or (root / "data" / "synthetic" / "feature_rows.csv")
     models_dir = args.models or (root / "config" / "models")
@@ -104,7 +126,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.scorer == "heuristic":
-        report = evaluate(summary_path, labels_path, split_path, output_dir, scorer="heuristic")
+        report = evaluate(
+            summary_path, labels_path, split_path, output_dir, scorer="heuristic", **split_kwargs
+        )
         print(render_stdout_table(report), end="")
         print(f"wrote report to {output_dir}")
         return 0
@@ -131,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         ml_output,
         summary_rows=ml_rows,
         scorer="ml",
+        **split_kwargs,
     )
 
     if args.scorer == "ml":
@@ -146,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
         output_dir,
         summary_rows=heuristic_rows,
         scorer="heuristic",
+        **split_kwargs,
     )
     _write_named_report(output_dir, ml_report, "agreement_ml")
     print(render_compare_table(heuristic_report, ml_report), end="")
