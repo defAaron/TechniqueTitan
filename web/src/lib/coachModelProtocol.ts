@@ -14,7 +14,19 @@ export const COACH_GENERATION = {
   do_sample: true,
 } as const
 
+export interface WordingContract {
+  version: 2
+  hand: string
+  action_id: string
+  observations: string[]
+  observation: string
+  action: string
+  history_status: 'comparable' | 'insufficient'
+  trend_delta: number | null
+}
+
 export interface ModelPlan {
+  wording?: WordingContract
   criterion: string
   severity: string
   direction: string
@@ -43,6 +55,7 @@ export function toModelPlan(plan: {
   criterion: string
   severity: string
   direction: string
+  wording?: WordingContract
   score?: number | null
   tip_kind?: string | null
 }): ModelPlan | null {
@@ -54,6 +67,7 @@ export function toModelPlan(plan: {
     direction: plan.direction,
     score: plan.score,
     tip_kind: plan.tip_kind,
+    ...(plan.wording && { wording: plan.wording }),
   }
 }
 
@@ -63,14 +77,14 @@ export function modelUserMessage(plan: ModelPlan): string {
     criterion: plan.criterion,
     severity: plan.severity,
     direction: plan.direction,
-    score: plan.score,
-    tip_kind: plan.tip_kind,
+    ...(plan.wording ? { tip_kind: plan.tip_kind, score: plan.score } : { score: plan.score, tip_kind: plan.tip_kind }),
+    ...(plan.wording && { wording: plan.wording }),
   })
 }
 
 export function modelMessages(plan: ModelPlan): Array<{ role: string; content: string }> {
   return [
-    { role: 'system', content: COACH_SYSTEM_PROMPT },
+    { role: 'system', content: plan.wording ? COACH_SYSTEM_PROMPT + ' Select one supplied observation verbatim as problem. Copy the approved action verbatim as fix.' : COACH_SYSTEM_PROMPT },
     { role: 'user', content: modelUserMessage(plan) },
   ]
 }

@@ -34,6 +34,20 @@ let worker: Worker | null = null
 let nextId = 1
 const pending = new Map<number, (tip: ModelTip | null) => void>()
 
+// Per-page diagnostics for reference-device measurements. Only timings and counts are retained.
+let loadStarted = 0
+let loadMs: number | null = null
+let firstTipMs: number | null = null
+let generated = 0
+let fallbacks = 0
+const warmMs: number[] = []
+
+export function coachModelDiagnostics() {
+  const sorted = [...warmMs].sort((a, b) => a - b)
+  const percentile = (p: number) => sorted[Math.ceil(sorted.length * p) - 1] ?? null
+  return { loadMs, firstTipMs, generated, fallbacks, p50Ms: percentile(.5), p95Ms: percentile(.95) }
+}
+
 function storage(): Storage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage
@@ -62,6 +76,7 @@ function onWorkerMessage(event: MessageEvent<WorkerResponse>) {
   if (msg.type === 'progress') {
     setState({ status: 'loading', progress: Math.round(msg.progress) })
   } else if (msg.type === 'ready') {
+    loadMs = performance.now() - loadStarted
     setState({ status: 'ready', progress: null })
   } else if (msg.type === 'load-failed') {
     stopWorker()
@@ -77,6 +92,10 @@ function onWorkerMessage(event: MessageEvent<WorkerResponse>) {
 function startWorker() {
   if (worker || !coachModelSourceConfig) return
   const { repo, revision } = coachModelSourceConfig
+  loadStarted = performance.now()
+  loadMs = firstTipMs = null
+  generated = fallbacks = 0
+  warmMs.length = 0
   worker = new Worker(new URL('../workers/coachModel.worker.ts', import.meta.url), {
     type: 'module',
   })
@@ -90,7 +109,11 @@ function startWorker() {
 }
 
 function stopWorker() {
-  worker?.terminate()
+  if (worker) {
+    worker.onmessage = null
+    worker.onerror = null
+    worker.terminate()
+  }
   worker = null
   settlePending()
 }
@@ -141,7 +164,9 @@ export function chooseTip(
   model: ModelTip | null,
   plan: RewordPlan,
 ): ModelTip & { renderer: 'model' | 'template' } {
-  if (model && validateTip(`${model.problem} ${model.fix}`, plan).length === 0) {
+  const approved = !plan.wording || (model?.fix === plan.wording.action &&
+    plan.wording.observations.includes(model.problem))
+  if (model && approved && validateTip(`${model.problem} ${model.fix}`, plan).length === 0) {
     return { ...model, renderer: 'model' }
   }
   return { ...template, renderer: 'template' }
@@ -162,16 +187,29 @@ export function rewordTip(
   if (state.status !== 'ready' || !active || !modelPlan) {
     return Promise.resolve(chooseTip(template, null, plan))
   }
+  const start = performance.now()
+  function finish(tip: ModelTip | null) {
+    const result = chooseTip(template, tip, plan)
+    if (result.renderer === 'model') {
+      generated++
+      firstTipMs ??= performance.now() - loadStarted
+    } else {
+      fallbacks++
+    }
+    warmMs.push(performance.now() - start)
+    if (warmMs.length > 256) warmMs.shift()
+    return result
+  }
   const id = nextId++
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       if (!pending.delete(id)) return
       active.postMessage({ type: 'abort', id } satisfies WorkerRequest)
-      resolve(chooseTip(template, null, plan))
+      resolve(finish(null))
     }, timeoutMs)
     pending.set(id, (tip) => {
       clearTimeout(timer)
-      resolve(chooseTip(template, tip, plan))
+      resolve(finish(tip))
     })
     active.postMessage({ type: 'generate', id, plan: modelPlan } satisfies WorkerRequest)
   })

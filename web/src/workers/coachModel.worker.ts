@@ -67,7 +67,7 @@ async function generate(id: number, plan: ModelPlan) {
   current = { id, stop }
   try {
     const output = await generator(modelMessages(plan), {
-      ...COACH_GENERATION,
+      ...(plan.wording ? { do_sample: false, max_new_tokens: 64 } : COACH_GENERATION),
       stopping_criteria: stop,
     })
     const text = assistantText(output)

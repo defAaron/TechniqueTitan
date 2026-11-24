@@ -1,3 +1,5 @@
+import type { WordingContract } from './coachModelProtocol'
+import type { CoachPlanHistoryEntry } from './coachFocus'
 import { API_BASE, type Coaching, type CoachingTip } from './api'
 
 export const COACH_CRITERIA = [
@@ -7,6 +9,14 @@ export const COACH_CRITERIA = [
   'wrist_lateral',
   'hand_arch',
 ] as const
+
+export const COACH_METRICS = {
+  wrist_height: 'wrist_height_delta',
+  finger_curvature: 'mean_finger_curvature',
+  thumb_position: 'thumb_index_angle',
+  wrist_lateral: 'wrist_lateral_deviation_deg',
+  hand_arch: 'hand_arch_ratio',
+} as const
 
 export type CoachCriterion = (typeof COACH_CRITERIA)[number]
 
@@ -21,6 +31,7 @@ export interface CoachPlanResponse {
     criterion: string
     severity: string
     direction: string
+    wording?: WordingContract
     renderer: string
     score?: number | null
     tip_kind?: string | null
@@ -77,8 +88,8 @@ export function buildCoachPlanRequestBody(input: {
     hand: input.hand,
     scores,
     severities,
-    metrics: { ...input.metrics },
-    history: [] as [],
+    metrics: Object.fromEntries(Object.values(COACH_METRICS).map(k => [k, input.metrics[k] ?? null])),
+    history: [] as CoachPlanHistoryEntry[],
     tip_kind: 'live' as const,
     locked_focus: null,
   }

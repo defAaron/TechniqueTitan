@@ -18,19 +18,23 @@ import {
   severityHex,
 } from '../lib/mediapipe'
 import {
+  COACH_METRICS,
   buildCoachPlanRequestBody,
-  buildHandCoachSignature,
   fetchCoachPlan,
-  mergeCoachPlanFetch,
+  applyCoachPlanToCoaching,
   normalizeApiHand,
   withPrimaryWording,
-  type SmoothedCriterionSnapshot,
 } from '../lib/coachPlan'
 import { rewordTip } from '../lib/coachModel'
 import { createScoreSmoother } from '../lib/scoreSmooth'
 import { CoachWordingToggle } from '../components/coach'
 import { useAuth } from '../lib/auth'
 
+import { createLivePolicy, observedIssues, issueKey, type Observation } from '../lib/liveIntervention'
+import { buildCoachPlanHistoryFromSessions, loadCoachFocusRow } from '../lib/coachFocus'
+import { listPracticeSessions, type PracticeSessionListRow } from '../lib/progress'
+
+const EMPTY_COACHING: Coaching = { primary: null, tips: [], encouragement: null }
 const SCORING_IDEALS: Record<string, [number, number]> = {
   wrist_height: [-0.0711, 0.966],
   finger_curvature: [117.5, 161.9],
@@ -49,7 +53,7 @@ const SEVERITY_RANK: Record<string, number> = {
 type Mode = 'landmarks' | 'frames'
 
 export function LivePractice() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, user } = useAuth()
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -67,15 +71,29 @@ export function LivePractice() {
 
   const lastResultsRef = useRef<AnalyzeResponse | null>(null)
   const scoreSmootherRef = useRef(createScoreSmoother())
-  const prevHandSnapshotRef = useRef<
-    Map<string, { severities: Record<string, string>; coaching: Coaching }>
-  >(new Map())
-  const smoothedCriteriaRef = useRef<Map<string, Record<string, SmoothedCriterionSnapshot>>>(
-    new Map(),
-  )
-  const lastRequestedCoachSignatureRef = useRef<Map<string, string>>(new Map())
-  const lastAppliedPlanKeyRef = useRef<Map<string, string | null>>(new Map())
-  const coachRequestGenRef = useRef<Map<string, number>>(new Map())
+  const policy = useRef(createLivePolicy())
+  const activeKey = useRef('')
+  const requestId = useRef(0)
+  const epoch = useRef(0)
+  const wording = useRef<Coaching>(EMPTY_COACHING)
+  const [sideView, setSideView] = useState(false)
+  const history = useRef<PracticeSessionListRow[]>([])
+  const focus = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    history.current = []
+    focus.current = undefined
+    if (user) {
+      void listPracticeSessions(40).then(rows => {
+        if (live) history.current = rows.filter(row => row.source === 'live')
+      }).catch(() => {})
+      void loadCoachFocusRow(user.id).then(lock => {
+        if (live && lock && lock.locked_until > new Date().toISOString().slice(0, 10)) focus.current = lock.criterion
+      }).catch(() => {})
+    }
+    return () => { live = false }
+  }, [user])
+
   const sessionStartRef = useRef(0)
   const ticksRef = useRef<ProgressTick[]>([])
   const framesSeenRef = useRef(0)
@@ -104,6 +122,9 @@ export function LivePractice() {
   }, [])
 
   const stopCamera = useCallback(() => {
+    epoch.current++
+    requestId.current++
+    setHands([])
     cancelAnimationFrame(rafRef.current)
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
@@ -147,19 +168,17 @@ export function LivePractice() {
         hand: hand.label,
         tMs,
         scores: hand.scores,
-        metrics: hand.criterion_metrics,
+        metrics: Object.fromEntries(Object.entries(COACH_METRICS).map(([c, k]) => [c, hand.criterion_metrics[k]])),
         ideals: SCORING_IDEALS,
       })
 
       const scores = { ...hand.scores }
       const severities = { ...hand.severities }
-      const criteriaSnap: Record<string, SmoothedCriterionSnapshot> = {}
+
       for (const [key, out] of Object.entries(smoothed.criteria)) {
         if (out.score != null) scores[key] = out.score
         severities[key] = out.severity
-        criteriaSnap[key] = { severity: out.severity, direction: out.direction }
       }
-      smoothedCriteriaRef.current.set(hand.label, criteriaSnap)
 
       let composite_severity = hand.composite_severity
       let worstRank = -1
@@ -171,18 +190,12 @@ export function LivePractice() {
         }
       }
 
-      let coaching = hand.coaching
-      const prev = prevHandSnapshotRef.current.get(hand.label)
-      if (prev && severitiesMatch(severities, prev.severities)) {
-        coaching = prev.coaching
-      }
-
       return {
         ...hand,
         scores,
         severities,
         composite_severity,
-        coaching,
+        coaching: EMPTY_COACHING,
       }
     })
   }, [])
@@ -192,8 +205,7 @@ export function LivePractice() {
     if (!display) return
     const hand = display.hands.find((h) => h.label === handLabel)
     if (!hand) return
-    const severities = { ...hand.severities }
-    prevHandSnapshotRef.current.set(handLabel, { severities, coaching })
+    wording.current = coaching
     const updatedHands = display.hands.map((h) =>
       h.label === handLabel ? { ...h, coaching } : h,
     )
@@ -202,56 +214,34 @@ export function LivePractice() {
     setHands([...updatedHands].sort((a, b) => a.label.localeCompare(b.label)))
   }, [])
 
-  const maybeRequestCoachPlan = useCallback(
-    (hand: HandResult) => {
-      const apiHand = normalizeApiHand(hand.label)
-      if (!apiHand) return
-
-      const criteria = smoothedCriteriaRef.current.get(hand.label)
-      if (!criteria) return
-
-      const signature = buildHandCoachSignature(hand.label, criteria)
-      if (signature === lastRequestedCoachSignatureRef.current.get(hand.label)) return
-      lastRequestedCoachSignatureRef.current.set(hand.label, signature)
-
-      const gen = (coachRequestGenRef.current.get(hand.label) ?? 0) + 1
-      coachRequestGenRef.current.set(hand.label, gen)
-
-      const body = buildCoachPlanRequestBody({
-        hand: apiHand,
-        scores: hand.scores,
-        severities: hand.severities as Record<string, string>,
-        metrics: hand.criterion_metrics,
-      })
-
-      void fetchCoachPlan(body).then((outcome) => {
-        if (coachRequestGenRef.current.get(hand.label) !== gen) return
-
-        const current = lastResultsRef.current?.hands.find((h) => h.label === hand.label)
-        const previousCoaching = current?.coaching ?? hand.coaching
-        const lastKey = lastAppliedPlanKeyRef.current.get(hand.label) ?? null
-        const merged = mergeCoachPlanFetch(previousCoaching, lastKey, outcome)
-        if (merged.appliedPlanKey !== lastKey) {
-          lastAppliedPlanKeyRef.current.set(hand.label, merged.appliedPlanKey)
-        }
-        if (merged.coaching === previousCoaching) return
-        applyCoachPlanToDisplay(hand.label, merged.coaching)
-
-        const response = outcome.ok ? outcome.response : null
-        const plan = response?.plan
-        const appliedKey = merged.appliedPlanKey
-        if (!plan || !response?.problem || !response.fix || !appliedKey) return
-        void rewordTip(plan, { problem: response.problem, fix: response.fix }).then((tip) => {
-          if (tip.renderer !== 'model') return
-          if (lastAppliedPlanKeyRef.current.get(hand.label) !== appliedKey) return
-          const latest = lastResultsRef.current?.hands.find((h) => h.label === hand.label)
-          if (latest?.coaching.primary?.criterion !== plan.criterion) return
-          applyCoachPlanToDisplay(hand.label, withPrimaryWording(latest.coaching, tip))
-        })
-      })
-    },
-    [applyCoachPlanToDisplay],
-  )
+  const requestWording = useCallback((issue: Observation, hand: HandResult, id: number) => {
+    const label = normalizeApiHand(issue.hand)
+    if (!label) return
+    const { tip } = issue
+    const body = buildCoachPlanRequestBody({
+      hand: label, scores: { [tip.criterion]: issue.score },
+      severities: { [tip.criterion]: tip.severity }, metrics: hand.criterion_metrics,
+    })
+    const scoringVersion = lastResultsRef.current?.scoring_version
+    const comparable = history.current.filter(row => scoringVersion && scoringVersion !== 'unknown'
+      && row.scoring_version === scoringVersion)
+    body.history = buildCoachPlanHistoryFromSessions(comparable).map(entry => ({
+      ...entry, hands: entry.hands.filter(h => h.hand === label),
+    })).filter(entry => entry.hands.length)
+    void fetchCoachPlan(body).then(async outcome => {
+      if (id !== requestId.current || !outcome.ok) return
+      const response = outcome.response
+      const plan = response.plan
+      if (!plan || !response.problem || !response.fix || plan.criterion !== tip.criterion ||
+          plan.direction !== tip.direction || plan.hand !== label) return
+      const { coaching } = applyCoachPlanToCoaching(EMPTY_COACHING, response, null)
+      applyCoachPlanToDisplay(issue.hand, coaching)
+      if (plan.wording?.version !== 2) return
+      const result = await rewordTip(plan, { problem: response.problem, fix: response.fix })
+      if (result.renderer === 'model' && id === requestId.current)
+        applyCoachPlanToDisplay(issue.hand, withPrimaryWording(coaching, result))
+    })
+  }, [applyCoachPlanToDisplay])
 
   const applyResults = useCallback(
     (res: AnalyzeResponse) => {
@@ -259,12 +249,16 @@ export function LivePractice() {
         ? Math.max(0, Date.now() - sessionStartRef.current)
         : 0
       const smoothedHands = smoothHands(res.hands, tMs)
-      for (const hand of smoothedHands) {
-        prevHandSnapshotRef.current.set(hand.label, {
-          severities: { ...hand.severities },
-          coaching: hand.coaching,
-        })
+      const issue = policy.current(observedIssues(res.hands, sideView), tMs, focus.current)
+      const key = issue ? issueKey(issue) + '|' + issue.tip.severity : ''
+      const changed = key !== activeKey.current
+      if (changed) {
+        requestId.current++
+        activeKey.current = key
+        wording.current = issue ? { primary: issue.tip, tips: [issue.tip], encouragement: null } : EMPTY_COACHING
       }
+      const hand = smoothedHands.find(h => h.label === issue?.hand)
+      if (hand) hand.coaching = wording.current
 
       const display: AnalyzeResponse = { ...res, hands: smoothedHands }
       lastResultsRef.current = display
@@ -272,9 +266,7 @@ export function LivePractice() {
       paintFrame(display)
       if (display.message && !display.hands.length) setStatus(display.message)
       else setStatus(display.hands.length ? `${display.hands.length} hand(s)` : 'No hand')
-      for (const hand of display.hands) {
-        maybeRequestCoachPlan(hand)
-      }
+      if (changed && issue && hand) requestWording(issue, hand, requestId.current)
       if (display.hands.length && sessionStartRef.current) {
         framesSeenRef.current += 1
         const rawByLabel = new Map(res.hands.map((hand) => [hand.label, hand]))
@@ -292,10 +284,11 @@ export function LivePractice() {
         }
       }
     },
-    [maybeRequestCoachPlan, paintFrame, smoothHands],
+    [sideView, requestWording, paintFrame, smoothHands],
   )
 
   const tick = useCallback(async () => {
+    const generation = epoch.current
     const video = videoRef.current
     if (!video || video.readyState < 2) {
       rafRef.current = requestAnimationFrame(() => void tick())
@@ -323,11 +316,12 @@ export function LivePractice() {
               imageWidth: video.videoWidth,
               imageHeight: video.videoHeight,
             })
+            if (generation !== epoch.current) return
             setError(null)
             applyResults(res)
           } else {
-            setStatus('No hand')
-            paintFrame(lastResultsRef.current)
+            if (generation !== epoch.current) return
+            applyResults({ hands: [], message: 'Show your whole hand and wrist.', overlay_png_base64: null })
           }
         } else {
           const canvas = document.createElement('canvas')
@@ -341,12 +335,15 @@ export function LivePractice() {
             )
             if (blob) {
               const res = await analyzeFrame(blob, false)
+              if (generation !== epoch.current) return
               setError(null)
               applyResults(res)
             }
           }
         }
       } catch (err) {
+        if (generation !== epoch.current) return
+        applyResults({ hands: [], message: 'Waiting for scoring', overlay_png_base64: null })
         const message = formatApiError(err, 'Live analysis failed')
         if (message.toLowerCase().includes('rate limit')) {
           // Pause briefly instead of spamming the API / sticky red error.
@@ -356,7 +353,7 @@ export function LivePractice() {
           setError(message)
         }
       } finally {
-        inFlightRef.current = false
+        if (generation === epoch.current) inFlightRef.current = false
       }
     }
 
@@ -371,22 +368,25 @@ export function LivePractice() {
     framesSeenRef.current = 0
     sessionStartRef.current = Date.now()
     scoreSmootherRef.current = createScoreSmoother()
-    prevHandSnapshotRef.current = new Map()
-    smoothedCriteriaRef.current = new Map()
-    lastRequestedCoachSignatureRef.current = new Map()
-    lastAppliedPlanKeyRef.current = new Map()
-    coachRequestGenRef.current = new Map()
+    const generation = ++epoch.current
+    requestId.current++
+    policy.current = createLivePolicy()
+    activeKey.current = ''
+    wording.current = EMPTY_COACHING
+    inFlightRef.current = false
     backoffUntilRef.current = 0
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       })
+      if (generation !== epoch.current) { stream.getTracks().forEach(track => track.stop()); return }
       streamRef.current = stream
       const video = videoRef.current
       if (!video) return
       video.srcObject = stream
       await video.play()
+      if (generation !== epoch.current) return
       setRunning(true)
       setStatus(
         scoringMode === 'landmarks'
@@ -416,8 +416,7 @@ export function LivePractice() {
           </h1>
         </header>
         <p className="max-w-md font-body text-sm font-light text-white/40">
-          Real-time feedback from your camera. Hand tracking runs in your browser; only
-          scores are sent to the server.
+          Real-time feedback from your camera. Hand tracking runs in your browser; landmarks are sent for scoring in landmark mode. Show your entire hand and wrist.
         </p>
       </div>
 
@@ -468,7 +467,9 @@ export function LivePractice() {
             Stop
           </button>
         )}
-        <span className="font-body text-sm text-white/40">{status}</span>
+        <label className="font-body text-sm"><input type="checkbox" disabled={running} checked={sideView}
+          onChange={event => setSideView(event.target.checked)} /> Side view shows wrist and knuckle height</label>
+        <span role="status" className="font-body text-sm text-white/60">{status}</span>
         <CoachWordingToggle className="sm:ml-auto" />
       </div>
 
@@ -504,17 +505,6 @@ export function LivePractice() {
       </div>
     </div>
   )
-}
-
-function severitiesMatch(
-  a: Record<string, string | unknown>,
-  b: Record<string, string>,
-): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const key of keys) {
-    if (String(a[key] ?? '') !== String(b[key] ?? '')) return false
-  }
-  return true
 }
 
 function HandSlot({
