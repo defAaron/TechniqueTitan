@@ -185,4 +185,12 @@ def validate_tip(text: str, plan: dict, *, guards: dict | None = None) -> list[s
             codes.append("direction_guard")
             break
 
+    wording = plan.get("wording")
+    if wording:
+        other = "right" if wording["hand"] == "left" else "left"
+        if re.search(rf"\b{other}\s+(?:hand|wrist|thumb|finger|palm|knuckle)", lowered):
+            codes.append("wrong_hand")
+        if re.search(r"\b(improv\w*|better|worse|previous\w*|last time|again)\b", lowered):
+            codes.append("unsupported_history")
+
     return codes
