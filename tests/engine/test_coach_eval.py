@@ -116,3 +116,24 @@ def test_split_by_cell_puts_every_multi_row_cell_in_dev():
 def test_cli_refuses_other_models(capsys):
     code = ea.main(["eval", "--model", "Qwen/Qwen2.5-7B-Instruct"], completer=lambda _m: GOOD)
     assert code == 2
+
+
+def test_review_manifest_refuses_seed_only_corpus():
+    from technique_titan.coach.reviewed import grouped_rows
+
+    with pytest.raises(ValueError, match="Need 200"):
+        grouped_rows(ea.COACH_DIR / "review_manifest_v1.json")
+
+
+def test_frozen_probe_family_cannot_enter_reviewed_training(tmp_path):
+    from technique_titan.coach.reviewed import grouped_rows
+
+    path = ea.COACH_DIR / "review_manifest_v1.json"
+    manifest = json.loads(path.read_text())
+    row = {**_rows(1)[0], "id": "case", "group": "probe-01", "split": "train",
+           "reviewer": "test", "provenance": "synthetic", "cloud_cleared": True}
+    manifest["examples"] = [row] * 200
+    test_path = tmp_path / "manifest.json"
+    test_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="group assignment"):
+        grouped_rows(test_path)
