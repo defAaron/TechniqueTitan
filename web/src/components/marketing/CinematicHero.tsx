@@ -201,13 +201,23 @@ export function CinematicHero() {
             </p>
             <div className="h-px w-16 bg-white/30" />
           </div>
-          <Link
-            to="/signup"
-            className="mt-10 border border-white/30 px-8 py-3 font-body text-sm uppercase tracking-[0.3em] text-white/80 transition-all duration-500 hover:border-white hover:text-white"
+          <div
+            className="mt-10 flex flex-wrap items-center justify-center gap-6"
             style={{ pointerEvents: heroOpacity > 0.4 ? 'auto' : 'none' }}
           >
-            Discover
-          </Link>
+            <Link
+              to="/signup"
+              className="border border-white/30 px-8 py-3 font-body text-sm uppercase tracking-[0.3em] text-white/80 transition-all duration-500 hover:border-white hover:text-white"
+            >
+              Discover
+            </Link>
+            <Link
+              to="/demo"
+              className="font-body text-sm uppercase tracking-[0.3em] text-white/60 transition-colors duration-500 hover:text-white"
+            >
+              Try a 30-second demo →
+            </Link>
+          </div>
         </div>
 
         <div

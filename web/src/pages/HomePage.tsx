@@ -196,6 +196,13 @@ export function HomePage() {
           >
             See how it works
           </h2>
+          <p className="-mt-10 mb-16 font-body text-base font-light text-white/50 sm:-mt-12 sm:mb-20">
+            New here?{' '}
+            <Link to="/demo" className="text-white underline-offset-4 hover:underline">
+              Try the guided demo exercise
+            </Link>{' '}
+            — no account needed.
+          </p>
           <div className="flex flex-col gap-20 sm:gap-24">
           {modes.map((mode) => (
             <article key={mode.to} className="group flex flex-col gap-5">
