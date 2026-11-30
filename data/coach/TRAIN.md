@@ -1,21 +1,20 @@
 # Coach LoRA training (local, Apple Silicon)
 
+> The [Qwen3.5-4B Colab runbook](../../docs/coach-finetuning/colab.md) defines the next training experiment. The commands below reproduce the earlier 0.8B MLX workflow.
+
 Spec: [`docs/PERSONALIZED_COACH.md`](../../docs/PERSONALIZED_COACH.md) §1.1, §5.4, §6.
 Everything here runs on the developer Mac. Nothing is installed in the API
 image, and adapters / merged weights stay gitignored.
 
-## Status (2026-10-14)
+## Status on November 18, 2026
 
-**Not trained.** `accepted.jsonl` holds the **30** template seed rows only
-(one per `(criterion, severity, direction)` from `variants[0]`). Training
-waits for a human review that brings it to **200** accepted lines with at
-least **8** per `(criterion, direction)` pair. Do not pad the file with
-unreviewed drafts to reach the count. No gate rate has been measured yet.
+The first adapter target is Qwen3.5-0.8B. The 30 historical template seeds and 25 frozen probes remain available for replay. The full experiment needs 200 instructor-reviewed examples, at least eight per applicable criterion/direction pair, and agreed teacher-rating and browser budgets. The current manifest has zero instructor-reviewed examples.
+
+Run the [Colab notebook](../../notebooks/coach_qwen_finetuning_colab.ipynb) for supervised GPU training. The local commands below use MLX. See the [benchmark packet](benchmark_v1/README.md) for the prompted comparison and review instructions.
 
 ## Environment
 
-Pinned: `mlx-lm==0.30.2` (`requirements-coach.txt`). Verified on this Mac
-(arm64, Python 3.11): `import mlx_lm` works and MLX reports `Device(gpu, 0)`.
+Pinned: `mlx-lm==0.31.3` (`requirements-coach.txt`). Use the isolated arm64 Python 3.11 environment for the Qwen3.5 text workload.
 
 ```sh
 python3.11 -m venv .venv-coach
@@ -31,22 +30,22 @@ on NumPy `<2`.
 
 ## 1. Drafts → review
 
-See [`README.md`](README.md). Drafts go to `data/coach/drafts/` and are never
-trained on. A human copies kept lines into `accepted.jsonl`.
+Keep drafts and synthetic examples outside the reviewed manifest. Add approved, de-identified text to `review_manifest_v1.json`. Each record needs a stable scenario `id`, a `group`, the assigned `split` (train or valid), a reviewer code, provenance, explicit `cloud_cleared: true`, and the three chat `messages`. Retain consent records locally. Use training plans with the same wording contract and chat instruction as the reviewed product scenario.
 
-## 2. Split 90 / 10 by cell
+Assign related rewrites, and examples from a common pianist or session, to one group before assigning splits. Use an opaque group code. Reserve `probe-01` through `probe-25` for the frozen probe families. Aim for roughly 10% development data while keeping whole groups together.
+
+## 2. Validate and materialize the split
 
 ```sh
-.venv-coach/bin/python -m technique_titan.coach.eval_adapter split
+.venv-coach/bin/python -m technique_titan.coach.reviewed
 ```
 
-Writes `data/coach/split/{train,valid}.jsonl` (gitignored) and
-`data/coach/split.json` (dev line numbers; commit it with the accepted set).
+This command validates the frozen probe checksum, review metadata, group isolation, unique cases and cell coverage, then writes the versioned experiment's MLX train and validation files to the ignored split directory.
 
 ## 3. Train
 
-`mlx-lm` 0.30.2 renamed `--lora-layers` to `--num-layers`, and rank, alpha,
-dropout, and target modules can only be set from a config file. The config
+The MLX config sets the trainable layer count, rank, alpha,
+dropout and projection targets. The config
 [`lora_config.yaml`](lora_config.yaml) holds the spec values:
 
 | Spec | `lora_config.yaml` |
@@ -54,7 +53,7 @@ dropout, and target modules can only be set from a config file. The config
 | `q_proj`, `k_proj`, `v_proj`, `o_proj` | `lora_parameters.keys: [self_attn.q_proj, …]` |
 | `r=8`, `alpha=16`, `dropout=0.05` | `rank: 8`, `scale: 2.0` (alpha / r), `dropout: 0.05` |
 | AdamW, lr `1e-4`, 600 iters, batch 4, max seq 512, seed 0 | same keys |
-| "every attention block" | `num_layers: -1` (Qwen2.5-0.5B has 24 layers, not 16) |
+| "every attention block" | `num_layers: -1` across both attention types |
 | assistant message is the only target | `mask_prompt: true` |
 
 Exact command:
@@ -67,7 +66,7 @@ Exact command:
 
 ```sh
 .venv-coach/bin/python -m technique_titan.coach.eval_adapter eval \
-  --adapter-path data/coach/adapters
+  --adapter-path data/coach/adapters --dev data/coach/split/reviewed-v1/valid.jsonl
 ```
 
 Prints validator pass rate and exact-match rate (variety; lower is fine) for
@@ -85,10 +84,9 @@ Record each run here:
 
 ```sh
 .venv-coach/bin/mlx_lm.fuse \
-  --model mlx-community/Qwen2.5-0.5B-Instruct-4bit \
+  --model mlx-community/Qwen3.5-0.8B-4bit \
   --adapter-path data/coach/adapters \
   --save-path data/coach/merged
 ```
 
-Then Phase 7 (spec §7.1): convert `data/coach/merged` to ONNX `q4f16` and
-upload to the public `technique-titan-coach-onnx` Hugging Face repo.
+Export only after the development and frozen validation gates and the blinded preference target pass. Verify the exported browser build on reference devices, then obtain release approval. To roll back, clear both `VITE_COACH_MODEL_*` settings and rebuild the frontend. The local wording toggle also returns an individual browser to templates.

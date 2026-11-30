@@ -135,3 +135,16 @@ describe('toggle config', () => {
     expect(readCoachModelPref(null)).toBe(false)
   })
 })
+
+describe('Live wording contract', () => {
+  const wording = { version: 2 as const, hand: 'right', action_id: 'wrist_height/too_high',
+    observation: template.problem, observations: [template.problem], action: template.fix,
+    history_status: 'insufficient' as const, trend_delta: null }
+  it.each([
+    { ...template, problem: 'Your left wrist drops.' },
+    { ...template, problem: 'Your wrist has improved.' },
+    { ...template, fix: 'Lower the wrist.' },
+  ])('keeps the approved tip when generation changes its evidence or action', model => {
+    expect(chooseTip(template, model, { ...plan, wording }).renderer).toBe('template')
+  })
+})

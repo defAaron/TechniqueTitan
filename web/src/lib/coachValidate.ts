@@ -1,6 +1,8 @@
+import type { WordingContract } from './coachModelProtocol'
 /** Port of `src/technique_titan/coach/validate.py` (spec §3.3). Same fixture as pytest. */
 
 export interface ValidatorPlan {
+  wording?: WordingContract
   criterion?: string | null
   direction?: string | null
   tip_kind?: string | null
@@ -147,5 +149,10 @@ export function validateTip(
     }
   }
 
+  if (plan.wording) {
+    const other = plan.wording.hand === 'left' ? /\bright\s+(?:hand|wrist|thumb|finger|palm|knuckle)/i : /\bleft\s+(?:hand|wrist|thumb|finger|palm|knuckle)/i
+    if (other.test(stripped)) codes.push('wrong_hand')
+    if (/\b(improv\w*|better|worse|previous\w*|last time|again)\b/i.test(stripped)) codes.push('unsupported_history')
+  }
   return codes
 }

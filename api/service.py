@@ -23,7 +23,7 @@ from technique_titan.detection import HandDetection, HandDetector
 
 from technique_titan.progress.reducer import draft_from_analyze_hands, draft_from_video_frames
 
-from .progress_helpers import draft_to_out, min_confidence
+from .progress_helpers import draft_to_out, min_confidence, scoring_version
 from .scorer import apply_scorer
 from .schemas import (
     AnalyzeCoachPlanOut,
@@ -151,6 +151,7 @@ def analyze_image_bgr(
     coach_raw = coach_plan_for_photo_hands(hands_out, scoring_config, coaching_config)
     coach_plan = AnalyzeCoachPlanOut(**coach_raw) if coach_raw else None
     return AnalyzeResponse(
+        scoring_version=scoring_version(scoring_config),
         hands=hands_out,
         overlay_png_base64=overlay_b64,
         progress_draft=_photo_progress_draft(hands_out, scoring_config),
@@ -198,6 +199,7 @@ def score_landmark_hands(
         overlay_b64 = encode_png_base64(annotated)
 
     return AnalyzeResponse(
+        scoring_version=scoring_version(scoring_config),
         hands=[serialize_hand(r, scoring_config, coaching_config) for r in results],
         overlay_png_base64=overlay_b64,
     )

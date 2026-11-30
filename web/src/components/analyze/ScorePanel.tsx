@@ -136,6 +136,7 @@ function DenseScorePanel({ hand }: { hand: HandResult }) {
           <p style={{ color: severityColor(primary.severity) }}>
             Focus: {SHORT_LABELS[primary.criterion] ?? CRITERION_LABELS[primary.criterion] ?? primary.criterion}
           </p>
+          <p className="mt-0.5 leading-snug text-white/70">{primary.problem}</p>
           <p className="mt-0.5 leading-snug text-white/70">{primary.fix}</p>
           {extras.length > 0 && (
             <details className="mt-1 text-white/45">

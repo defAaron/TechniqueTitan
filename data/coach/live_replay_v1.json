@@ -1,0 +1,538 @@
+[
+  {
+    "id": "first-correction",
+    "side_view": true,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 600,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|wrist_height|too_low"
+      }
+    ]
+  },
+  {
+    "id": "insufficient-history",
+    "side_view": true,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 600,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|thumb_position|too_high"
+      }
+    ]
+  },
+  {
+    "id": "arch",
+    "side_view": true,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "hand_arch",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 600,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "hand_arch",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "hand_arch",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|hand_arch|too_low"
+      }
+    ]
+  },
+  {
+    "id": "lateral",
+    "side_view": true,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "wrist_lateral",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 600,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "wrist_lateral",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "wrist_lateral",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|wrist_lateral|too_high"
+      }
+    ]
+  },
+  {
+    "id": "both-hands-critical-wins",
+    "side_view": true,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          },
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|finger_curvature|too_high"
+      }
+    ]
+  },
+  {
+    "id": "unsuitable-height-view",
+    "side_view": false,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "left",
+            "criterion": "wrist_height",
+            "direction": "too_low",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      }
+    ]
+  },
+  {
+    "id": "tracking-quality",
+    "side_view": false,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.3
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.3
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1300,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 2500,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|finger_curvature|too_high"
+      }
+    ]
+  },
+  {
+    "id": "recurrence-and-recovery",
+    "side_view": false,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|finger_curvature|too_high"
+      },
+      {
+        "at": 1250,
+        "observed": [],
+        "expected": null
+      },
+      {
+        "at": 1500,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 2700,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 4000,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 5200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|thumb_position|too_high"
+      },
+      {
+        "at": 6500,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|thumb_position|too_high"
+      },
+      {
+        "at": 7800,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|thumb_position|too_high"
+      },
+      {
+        "at": 9200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "left|thumb_position|too_high"
+      },
+      {
+        "at": 9300,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "finger_curvature",
+            "direction": "too_high",
+            "severity": "critical",
+            "confidence": 0.96
+          },
+          {
+            "hand": "left",
+            "criterion": "thumb_position",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|finger_curvature|too_high"
+      }
+    ]
+  },
+  {
+    "id": "delayed-response-after-loss",
+    "side_view": false,
+    "frames": [
+      {
+        "at": 0,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "wrist_lateral",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": null
+      },
+      {
+        "at": 1200,
+        "observed": [
+          {
+            "hand": "right",
+            "criterion": "wrist_lateral",
+            "direction": "too_high",
+            "severity": "warning",
+            "confidence": 0.96
+          }
+        ],
+        "expected": "right|wrist_lateral|too_high"
+      },
+      {
+        "at": 1400,
+        "observed": [],
+        "expected": null
+      }
+    ]
+  }
+]

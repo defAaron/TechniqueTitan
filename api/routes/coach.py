@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from technique_titan.coach.focus import FocusSession, LockedFocus, choose_focus
 from technique_titan.coach.plan import build_plan, plan_key
+from technique_titan.coach.wording import wording_contract
 from technique_titan.coach.validate import validate_tip
 from technique_titan.coaching import lookup_variant
 
@@ -78,8 +79,11 @@ def _pick_history_hand(entry: CoachPlanHistoryEntryIn):
     return min(hands, key=sort_key)
 
 
-def _collapse_history_entry(entry: CoachPlanHistoryEntryIn) -> FocusSession:
-    hand = _pick_history_hand(entry)
+def _collapse_history_entry(entry: CoachPlanHistoryEntryIn, hand_label: str | None = None) -> FocusSession | None:
+    hand = (_pick_history_hand(entry) if hand_label is None else
+            next((item for item in entry.hands if item.hand == hand_label), None))
+    if hand is None:
+        return None
     return FocusSession(
         started_on=entry.started_on,
         mean_composite=hand.mean_composite,
@@ -92,7 +96,7 @@ def _collapse_history_entry(entry: CoachPlanHistoryEntryIn) -> FocusSession:
 
 def _filter_sessions(sessions: list[FocusSession], today) -> list[FocusSession]:
     cutoff = today - timedelta(days=14)
-    in_window = [s for s in sessions if s.started_on >= cutoff]
+    in_window = [s for s in sessions if cutoff <= s.started_on <= today]
     in_window.sort(key=lambda s: s.started_on, reverse=True)
     return in_window[:40]
 
@@ -144,7 +148,9 @@ async def coach_plan(request: Request) -> dict:
         if c in scoring_config.get("criteria", {})
     }
 
-    collapsed = [_collapse_history_entry(entry) for entry in body.history]
+    history_hand = body.hand if body.tip_kind == "live" else None
+    collapsed = [session for entry in body.history
+                 if (session := _collapse_history_entry(entry, history_hand)) is not None]
     filtered_sessions = _filter_sessions(collapsed, today)
     locked = _locked_from_request(body)
     focus = choose_focus(filtered_sessions, locked, today)
@@ -192,6 +198,8 @@ async def coach_plan(request: Request) -> dict:
             status_code=500,
             detail=_TEMPLATE_VALIDATION_DETAIL,
         )
+    if body.tip_kind == "live":
+        plan["wording"] = wording_contract(plan, coaching_config, tip.problem, tip.fix)
     errors = validate_tip(f"{tip.problem} {tip.fix}", plan)
     if errors:
         raise HTTPException(

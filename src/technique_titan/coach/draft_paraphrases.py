@@ -6,7 +6,7 @@ Drafts are unreviewed. A human moves kept lines into
 Run locally on Apple Silicon only (``.venv-coach``)::
 
     python -m technique_titan.coach.draft_paraphrases \\
-      --model mlx-community/Qwen2.5-0.5B-Instruct-4bit \\
+      --model mlx-community/Qwen3.5-0.8B-4bit \\
       --templates config/coaching.yaml \\
       --output data/coach/drafts/base.jsonl \\
       --per-cell 8
@@ -26,7 +26,7 @@ from technique_titan.coaching import load_coaching_config
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DRAFTS_DIR = REPO_ROOT / "data" / "coach" / "drafts"
 
-ALLOWED_MODEL = "mlx-community/Qwen2.5-0.5B-Instruct-4bit"
+ALLOWED_MODEL = "mlx-community/Qwen3.5-0.8B-4bit"
 
 SYSTEM_PROMPT = (
     "You write one piano posture tip for a child. Use only the facts in the plan. "
@@ -110,6 +110,9 @@ def parse_tip(text: str) -> dict | None:
 
 def tip_errors(tip: dict, plan: dict) -> list[str]:
     """Same joined check the API applies to template copy."""
+    wording = plan.get("wording")
+    if wording and (tip["fix"] != wording["action"] or tip["problem"] not in wording["observations"]):
+        return ["unapproved_wording"]
     return validate_tip(f"{tip['problem']} {tip['fix']}", plan)
 
 
@@ -194,7 +197,7 @@ def mlx_generator(model_id: str) -> Generator:  # pragma: no cover - needs MLX
     sampler = make_sampler(temp=0.7, top_p=0.9)
 
     def _generate(messages: list[dict]) -> str:
-        prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True)
+        prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True, enable_thinking=False)
         return generate(model, tokenizer, prompt=prompt, max_tokens=64, sampler=sampler)
 
     return _generate

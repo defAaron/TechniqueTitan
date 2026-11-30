@@ -90,6 +90,9 @@ def test_spec_shaped_body_returns_plan_and_templates(frozen_utc_today: date) -> 
         on=frozen_utc_today,
     )
     assert expected is not None
+    assert plan["wording"]["action"] == data["fix"]
+    assert data["problem"] in plan["wording"]["observations"]
+    assert plan["wording"]["history_status"] == "insufficient"
     assert data["problem"] == expected.problem
     assert data["fix"] == expected.fix
     assert data["problem"]
@@ -254,3 +257,21 @@ def test_limiter_bucket_paths() -> None:
     assert limiter_bucket("/v1/score/landmarks") == "landmarks"
     assert limiter_bucket("/v1/analyze/frame") == "frame"
     assert limiter_bucket("/v1/progress/reduce") == "heavy"
+
+
+def test_live_trend_only_uses_selected_hand(frozen_utc_today):
+    sessions = []
+    for i in range(6):
+        sessions.append({
+            "started_on": (frozen_utc_today - timedelta(days=i)).isoformat(),
+            "hands": [
+                {"hand": "left", "mean_composite": 40, "mean_scores": {"wrist_height": 40}},
+                {"hand": "right", "mean_composite": 85, "mean_scores": {"wrist_height": 80 if i < 3 else 70}},
+            ],
+        })
+    plan = client.post("/v1/coach/plan", json={**VALID_BODY, "history": sessions}).json()["plan"]
+    assert plan["wording"]["history_status"] == "comparable"
+    assert plan["wording"]["trend_delta"] == 10
+    sessions[0]["hands"].pop()
+    plan = client.post("/v1/coach/plan", json={**VALID_BODY, "history": sessions}).json()["plan"]
+    assert plan["wording"]["history_status"] == "insufficient"

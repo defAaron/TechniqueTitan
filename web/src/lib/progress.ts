@@ -136,9 +136,9 @@ async function pruneOldSamples(
   await client.from('practice_sessions').update({ samples: [] }).in('id', ids)
 }
 
-export async function listPracticeSessions(): Promise<PracticeSessionListRow[]> {
+export async function listPracticeSessions(limit?: number): Promise<PracticeSessionListRow[]> {
   const client = assertClient()
-  const { data, error } = await client
+  const query = client
     .from('practice_sessions')
     .select(
       `
@@ -164,6 +164,7 @@ export async function listPracticeSessions(): Promise<PracticeSessionListRow[]> 
     )
     .order('started_at', { ascending: false })
 
+  const { data, error } = await (limit ? query.limit(limit) : query)
   if (error) throw new Error(error.message)
   return (data ?? []) as PracticeSessionListRow[]
 }

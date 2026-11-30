@@ -130,7 +130,7 @@ def mlx_completer(model_id: str, adapter_path: Path) -> Completer:  # pragma: no
     sampler = make_sampler(temp=0.7, top_p=0.9)
 
     def _complete(messages: list[dict]) -> str:
-        prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True)
+        prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True, enable_thinking=False)
         return generate(model, tokenizer, prompt=prompt, max_tokens=64, sampler=sampler)
 
     return _complete
@@ -174,7 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev = sub.add_parser("eval", help="Run the adapter on dev + probe and apply the gate")
     ev.add_argument("--model", default=ALLOWED_MODEL)
     ev.add_argument("--adapter-path", default="data/coach/adapters")
-    ev.add_argument("--dev", default=str(SPLIT_DIR / "valid.jsonl"))
+    ev.add_argument("--dev", default=str(SPLIT_DIR / "reviewed-v1" / "valid.jsonl"))
     ev.add_argument("--probe", default=str(PROBE))
     return parser
 

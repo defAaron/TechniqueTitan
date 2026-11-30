@@ -7,6 +7,7 @@ import { AboutPage } from './pages/AboutPage'
 import { AdminStatsPage } from './pages/AdminStatsPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { AuthPage } from './pages/AuthPage'
+import { DemoExercise } from './pages/DemoExercise'
 import { EditProfilePage } from './pages/EditProfilePage'
 import { HomePage } from './pages/HomePage'
 import { LivePractice } from './pages/LivePractice'
@@ -47,6 +48,7 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/demo" element={<DemoExercise />} />
               <Route path="/progress" element={<ProgressPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route

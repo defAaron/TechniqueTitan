@@ -60,3 +60,10 @@ See [`data/README.md`](data/README.md) for batch intake and CSV export notes.
 - [`README.md`](README.md) — setup and architecture
 - [`data/README.md`](data/README.md) — raw data layout + labeling
 - [`docs/superpowers/plans/2026-10-13-personalized-coach.md`](docs/superpowers/plans/2026-10-13-personalized-coach.md) — personalized coach build plan (problem-at-a-time + staggered commits)
+
+## graphify
+
+The local code graph lives in `graphify-out/`. Install the CLI with `uv tool install 'graphifyy[sql]'` to include the Supabase migrations. When the user invokes `/graphify`, use the installed project skill.
+
+- Use `graphify query "<question>"` to orient on architecture and cross-file relationships. Use `graphify explain "<symbol>"` for a focused lookup and verify important findings against the source.
+- Refresh an existing graph after code changes with `graphify update .`. To build the graph and its HTML and Markdown outputs from scratch, run `graphify extract . --code-only` followed by `graphify cluster-only . --no-label`.

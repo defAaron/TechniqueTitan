@@ -3,6 +3,7 @@ import type { Coaching } from './api'
 import {
   applyCoachPlanToCoaching,
   buildHandCoachSignature,
+  buildCoachPlanRequestBody,
   mergeCoachPlanFetch,
   withPrimaryWording,
   type CoachPlanResponse,
@@ -106,4 +107,12 @@ describe('mergeCoachPlanFetch', () => {
     expect(merged.coaching.primary?.fix).toBe('Old fix')
     expect(merged.appliedPlanKey).toBeNull()
   })
+})
+
+it('projects the scoring response onto metrics accepted by the plan API', () => {
+  const body = buildCoachPlanRequestBody({ hand: 'left', scores: {}, severities: {},
+    metrics: { hand_arch_ratio: 0.03, thumb_lateral_offset: 1.9, mcp_dome_spread: 0.02 } })
+  expect(body.metrics.hand_arch_ratio).toBe(0.03)
+  expect(body.metrics).not.toHaveProperty('thumb_lateral_offset')
+  expect(body.metrics).not.toHaveProperty('mcp_dome_spread')
 })

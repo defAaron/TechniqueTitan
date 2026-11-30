@@ -20,7 +20,7 @@ function statusText({ status, progress }: CoachModelState): string {
     case 'failed':
       return 'On-device wording could not load. Showing standard tips.'
     default:
-      return 'Off. Turning it on downloads about 460 MB once, then runs on this device.'
+      return 'Off. Turning it on downloads the configured model, then runs on this device.'
   }
 }
 
